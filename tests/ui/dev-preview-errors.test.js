@@ -18,11 +18,13 @@ const repoDir = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
  * any icon the page declares that 404s. It uses the installed Chrome with a
  * persistent profile: Playwright's ephemeral Chromium never issues the favicon
  * request, so it cannot show the report.
+ *
+ * Each page gets its own fresh profile. Chrome remembers that an origin has no
+ * icon, so a shared profile lets whichever page loads first hide the request
+ * from the rest, and the popup then passes even with its icon removed.
  */
 describe('dev preview', () => {
   let server;
-  let context;
-  let profileDir;
   let baseUrl;
   const failures = [];
 
@@ -47,32 +49,34 @@ describe('dev preview', () => {
     });
     await server.listen();
     baseUrl = server.resolvedUrls.local[0].replace(/\/$/, '');
-    profileDir = await mkdtemp(join(tmpdir(), 'keyvault-dev-preview-'));
-    context = await chromium.launchPersistentContext(profileDir, {
-      channel: 'chrome',
-      headless: true,
-    });
   }, 60_000);
 
   afterAll(async () => {
-    await context?.close();
     await server?.close();
-    if (profileDir) await rm(profileDir, { recursive: true, force: true });
   });
 
   it.each(['/vault.html?state=open', '/popup.html'])('%s loads with no failed responses or console errors', async (path) => {
     failures.length = 0;
-    const page = await context.newPage();
-    const consoleErrors = [];
-    page.on('console', (message) => {
-      if (message.type() === 'error') consoleErrors.push(message.text());
+    const profileDir = await mkdtemp(join(tmpdir(), 'keyvault-dev-preview-'));
+    const context = await chromium.launchPersistentContext(profileDir, {
+      channel: 'chrome',
+      headless: true,
     });
+    try {
+      const page = await context.newPage();
+      const consoleErrors = [];
+      page.on('console', (message) => {
+        if (message.type() === 'error') consoleErrors.push(message.text());
+      });
 
-    await page.goto(`${baseUrl}${path}`, { waitUntil: 'load' });
-    await page.waitForTimeout(1500);
-    await page.close();
+      await page.goto(`${baseUrl}${path}`, { waitUntil: 'load' });
+      await page.waitForTimeout(1500);
 
-    expect(failures, `dev server returned errors for ${path}`).toEqual([]);
-    expect(consoleErrors, `console errors on ${path}`).toEqual([]);
+      expect(failures, `dev server returned errors for ${path}`).toEqual([]);
+      expect(consoleErrors, `console errors on ${path}`).toEqual([]);
+    } finally {
+      await context.close();
+      await rm(profileDir, { recursive: true, force: true });
+    }
   }, 60_000);
 });
