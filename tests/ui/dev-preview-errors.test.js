@@ -55,28 +55,32 @@ describe('dev preview', () => {
     await server?.close();
   });
 
-  it.each(['/vault.html?state=open', '/popup.html'])('%s loads with no failed responses or console errors', async (path) => {
-    failures.length = 0;
-    const profileDir = await mkdtemp(join(tmpdir(), 'keyvault-dev-preview-'));
-    const context = await chromium.launchPersistentContext(profileDir, {
-      channel: 'chrome',
-      headless: true,
-    });
-    try {
-      const page = await context.newPage();
-      const consoleErrors = [];
-      page.on('console', (message) => {
-        if (message.type() === 'error') consoleErrors.push(message.text());
+  it.each(['/vault.html?state=open', '/popup.html'])(
+    '%s loads with no failed responses or console errors',
+    async (path) => {
+      failures.length = 0;
+      const profileDir = await mkdtemp(join(tmpdir(), 'keyvault-dev-preview-'));
+      const context = await chromium.launchPersistentContext(profileDir, {
+        channel: 'chrome',
+        headless: true,
       });
+      try {
+        const page = await context.newPage();
+        const consoleErrors = [];
+        page.on('console', (message) => {
+          if (message.type() === 'error') consoleErrors.push(message.text());
+        });
 
-      await page.goto(`${baseUrl}${path}`, { waitUntil: 'load' });
-      await page.waitForTimeout(1500);
+        await page.goto(`${baseUrl}${path}`, { waitUntil: 'load' });
+        await page.waitForTimeout(1500);
 
-      expect(failures, `dev server returned errors for ${path}`).toEqual([]);
-      expect(consoleErrors, `console errors on ${path}`).toEqual([]);
-    } finally {
-      await context.close();
-      await rm(profileDir, { recursive: true, force: true });
-    }
-  }, 60_000);
+        expect(failures, `dev server returned errors for ${path}`).toEqual([]);
+        expect(consoleErrors, `console errors on ${path}`).toEqual([]);
+      } finally {
+        await context.close();
+        await rm(profileDir, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
 });
