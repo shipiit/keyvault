@@ -3,6 +3,7 @@ import { Button } from '../components/Button.jsx';
 import { PasswordField } from '../components/Field.jsx';
 import { unlockVault } from '../lib/messaging.js';
 import { DeviceUnlockButton } from '../vault/DeviceUnlock.jsx';
+import pkg from '../../../package.json';
 
 /**
  * Unlock screen.
@@ -84,6 +85,8 @@ export function Unlock({ onUnlocked }) {
       <Button type="submit" variant="primary" size="lg" loading={busy}>
         {busy ? 'Unlocking…' : 'Unlock'}
       </Button>
+
+      <p className="text-center text-xs text-[var(--color-fg-muted)]">KeyVault v{pkg.version}</p>
     </form>
   );
 }
