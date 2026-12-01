@@ -35,7 +35,9 @@ describe('package-lock.json stays above the audit advisory floors', () => {
   for (const [name, floor] of Object.entries(FLOORS)) {
     it(`${name} >= ${floor} everywhere it is installed`, () => {
       const found = Object.entries(lock.packages)
-        .filter(([path]) => path === `node_modules/${name}` || path.endsWith(`/node_modules/${name}`))
+        .filter(
+          ([path]) => path === `node_modules/${name}` || path.endsWith(`/node_modules/${name}`),
+        )
         .map(([path, pkg]) => ({ path, version: pkg.version }));
       expect(found.length).toBeGreaterThan(0);
       for (const { path, version } of found) {
