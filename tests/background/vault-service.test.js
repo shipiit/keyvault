@@ -4,6 +4,7 @@ import { createVaultService, VaultLockedError } from '../../src/background/vault
 import { createEntry } from '../../src/core/entry.js';
 import { addEntry } from '../../src/core/vault-data.js';
 import { InvalidPasswordError } from '../../src/core/errors.js';
+import { unlockVault } from '../../src/core/seal.js';
 
 const FAST = { iterations: 1000 };
 const MASTER = 'correct-horse-battery-staple';
@@ -190,6 +191,51 @@ describe('createVaultService', () => {
       const before = (await vault.exportDocument()).kdf.salt;
       await vault.changeMasterPassword(MASTER, 'a-brand-new-master-password');
       expect((await vault.exportDocument()).kdf.salt).not.toBe(before);
+    });
+
+    /** Every sealed vault document sitting in local storage, by key. */
+    async function storedVaultDocuments() {
+      const stored = await chrome.storage.local.get(null);
+      return Object.entries(stored).filter(
+        ([, value]) => value !== null && typeof value === 'object' && 'verifier' in value,
+      );
+    }
+
+    it('leaves no stored copy that still opens with the old password', async () => {
+      // The attack: someone who learned the old password — the reason it was
+      // changed — reads the profile's local storage afterwards. The backup
+      // slot and the sync base are both whole sealed vaults.
+      await vault.syncWith(null);
+      expect((await storedVaultDocuments()).map(([key]) => key).sort()).toEqual([
+        'keyvault.syncBase',
+        'keyvault.vault',
+        'keyvault.vaultBackup',
+      ]);
+
+      await vault.changeMasterPassword(MASTER, 'a-brand-new-master-password');
+
+      for (const [key, doc] of await storedVaultDocuments()) {
+        await expect(unlockVault(doc, MASTER), key).rejects.toThrow(InvalidPasswordError);
+      }
+    });
+
+    it('keeps a backup that opens with the new password', async () => {
+      await vault.changeMasterPassword(MASTER, 'a-brand-new-master-password');
+      expect(await vault.hasBackup()).toBe(true);
+
+      await chrome.storage.local.set({ 'keyvault.vault': { garbage: true } });
+      await vault.restoreFromBackup();
+      await vault.unlock('a-brand-new-master-password');
+      expect((await vault.getData()).entries[0].title).toBe('Kept');
+    });
+
+    it('seeds a fresh sync file under the new password', async () => {
+      await vault.syncWith(null);
+      await vault.changeMasterPassword(MASTER, 'a-brand-new-master-password');
+
+      const { document } = await vault.syncWith(null);
+      const { data } = await unlockVault(document, 'a-brand-new-master-password');
+      expect(data.entries[0].title).toBe('Kept');
     });
   });
 

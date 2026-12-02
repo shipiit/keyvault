@@ -196,13 +196,19 @@ export function createVaultService({ chrome, kdfOverrides = {}, onDerive = null 
 
       const kdf = createKdfParams(kdfOverrides);
       const newKey = await derive(newPassword, kdf);
-      await storage.save(await buildVaultDocument(newKey, kdf, data));
+      // Replaces the backup too: a rotated-in copy of the old document would
+      // still open with the old password, which is what the user is retiring.
+      await storage.replace(await buildVaultDocument(newKey, kdf, data));
       await sessionKey.store(newKey);
 
       // The wrapped copy is of the *old* key, so it would no longer open
       // this vault. Leaving it would mean a device unlock that silently
       // fails; removing it makes the user re-enable deliberately.
-      await chrome.storage.local.remove(DEVICE_UNLOCK_KEY);
+      //
+      // The sync base is a whole vault sealed under the old key. The next
+      // sync refuses the old file on its salt and never reaches the line
+      // that refreshes the base, so it would sit there indefinitely.
+      await chrome.storage.local.remove([DEVICE_UNLOCK_KEY, SYNC_BASE_KEY]);
     },
 
     /**
