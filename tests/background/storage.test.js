@@ -59,6 +59,22 @@ describe('createVaultStorage', () => {
     expect(await storage.load()).toEqual(docV1);
   });
 
+  it('replaces both slots on a re-key, keeping no copy of the old document', async () => {
+    // The old document is sealed under the password being retired; rotating
+    // it into the backup would keep it openable with that password.
+    await storage.save(docV1);
+    await storage.save(docV2);
+    await storage.replace(docV3);
+    expect(await storage.load()).toEqual(docV3);
+    expect(await storage.loadBackup()).toEqual(docV3);
+  });
+
+  it('refuses to replace with a non-object', async () => {
+    await storage.save(docV1);
+    await expect(storage.replace(null)).rejects.toThrow(TypeError);
+    expect(await storage.load()).toEqual(docV1);
+  });
+
   it('refuses to restore when there is no backup', async () => {
     await storage.save(docV1);
     await expect(storage.restoreFromBackup()).rejects.toThrow(/no backup/i);

@@ -59,6 +59,25 @@ export function createVaultStorage(chrome) {
     },
 
     /**
+     * Persist a re-keyed vault document in both the live and backup slots.
+     *
+     * Not `save`: rotating would park the previous document — sealed under
+     * the old master password — in the backup, where whoever knew that
+     * password could still open it. The backup becomes a copy of the new
+     * document instead, so the recovery path keeps working under the new
+     * password. One `set`, so no reader ever sees one slot re-keyed and the
+     * other not.
+     *
+     * @param {object} doc
+     */
+    async replace(doc) {
+      if (doc === null || typeof doc !== 'object') {
+        throw new TypeError('vault document must be an object');
+      }
+      await chrome.storage.local.set({ [VAULT_KEY]: doc, [BACKUP_KEY]: doc });
+    },
+
+    /**
      * Promote the backup back to being the live vault.
      *
      * Called from the recovery path after `unlockVault` reports the payload is
